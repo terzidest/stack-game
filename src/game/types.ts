@@ -12,21 +12,26 @@ export interface Current extends Block {
   speed: number;
 }
 
+// Debris and pulses live in WORLD space: x is horizontal (same axis as
+// blocks), y is the piece's top edge as height above the tower floor
+// (block i's top is at y = (i+1) * BLOCK_H). The renderer converts to screen
+// space per frame (sy = floorH - y + cameraY), so effects track the camera.
+
 export interface Debris {
-  sx: number;
-  sy: number;
+  x: number;
+  y: number;
   width: number;
-  hue: number;
+  index: number; // source block index (the renderer derives the color from it)
   vx: number;
-  vy: number;
+  vy: number; // downward-positive fall speed
   rot: number;
   vr: number;
   alpha: number;
 }
 
 export interface Pulse {
-  sx: number;
-  sy: number;
+  x: number; // center of the perfect-landed block
+  y: number;
   w: number;
   life: number;
   intensity: number; // scales flash brightness & grow with combo

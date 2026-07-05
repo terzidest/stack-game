@@ -1,4 +1,5 @@
 export const BLOCK_H = 28;
+export const CAMERA_SMOOTHING = 0.008; // exponential-decay rate (per ms) of the camera glide
 export const PERFECT = 4;
 export const BASE_SPEED = 0.17;
 export const MAX_SPEED = 0.5;

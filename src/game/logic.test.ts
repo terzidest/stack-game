@@ -4,8 +4,9 @@ import {
   spawnCurrent,
   updateWorld,
   dropBlock,
+  worldQuiescent,
 } from "./logic";
-import { BASE_SPEED, SPEED_STEP, MAX_SPEED } from "./constants";
+import { BASE_SPEED, SPEED_STEP, MAX_SPEED, PERFECT } from "./constants";
 import type { World } from "./types";
 
 // Fixed dimensions for predictable geometry.
@@ -55,7 +56,7 @@ describe("dropBlock", () => {
   it("returns 'miss' when there is no current block", () => {
     const world = freshWorld(W, H);
     expect(world.current).toBeNull();
-    expect(dropBlock(world, W, H)).toBe("miss");
+    expect(dropBlock(world)).toBe("miss");
   });
 
   it("perfect drop keeps full width, no debris, bumps score + combo", () => {
@@ -64,7 +65,7 @@ describe("dropBlock", () => {
     // Align within PERFECT tolerance (exactly on top).
     world.current!.x = below.x;
 
-    expect(dropBlock(world, W, H)).toBe("perfect");
+    expect(dropBlock(world)).toBe("perfect");
     expect(world.blocks).toHaveLength(2);
     expect(world.blocks[1].width).toBe(below.width); // no shrink
     expect(world.blocks[1].x).toBe(below.x);
@@ -78,12 +79,26 @@ describe("dropBlock", () => {
     expect(world.shake).toBe(0); // perfect doesn't shake
   });
 
+  it("PERFECT tolerance is inclusive on both sides, and one hair past is a slice", () => {
+    const offsets: Array<[number, "perfect" | "placed"]> = [
+      [PERFECT, "perfect"],
+      [-PERFECT, "perfect"],
+      [PERFECT + 0.01, "placed"],
+      [-PERFECT - 0.01, "placed"],
+    ];
+    for (const [offset, expected] of offsets) {
+      const world = newGame();
+      world.current!.x = world.blocks[0].x + offset;
+      expect(dropBlock(world)).toBe(expected);
+    }
+  });
+
   it("partial overlap slices the block and spawns overhang debris", () => {
     const world = newGame();
     const below = world.blocks[0]; // x=90, width=220 -> 90..310
     world.current!.x = below.x + 50; // 140..360, overlap = 140..310 = 170
 
-    expect(dropBlock(world, W, H)).toBe("placed");
+    expect(dropBlock(world)).toBe("placed");
     expect(world.blocks).toHaveLength(2);
     expect(world.blocks[1].x).toBe(140);
     expect(world.blocks[1].width).toBe(170);
@@ -100,22 +115,41 @@ describe("dropBlock", () => {
   it("zero overlap is a miss: no new block, larger shake, combo reset", () => {
     const world = newGame();
     world.combo = 3;
+    const width = world.current!.width;
     world.current!.x = 320; // 320..540, below is 90..310 -> no overlap
 
-    expect(dropBlock(world, W, H)).toBe("miss");
+    expect(dropBlock(world)).toBe("miss");
     expect(world.blocks).toHaveLength(1); // nothing placed
     expect(world.score).toBe(0);
     expect(world.combo).toBe(0);
     expect(world.shake).toBe(10);
+    // The lost block tips off as one full-width debris piece; the run is over.
+    expect(world.current).toBeNull();
+    expect(world.debris).toHaveLength(1);
+    expect(world.debris[0].x).toBe(320);
+    expect(world.debris[0].width).toBe(width);
+  });
+
+  it("a missed block falls and the world eventually goes quiescent", () => {
+    const world = newGame();
+    world.current!.x = 320; // no overlap -> miss
+    dropBlock(world);
+
+    expect(worldQuiescent(world)).toBe(false); // debris in flight + shake
+    // Debris starts above the floor and gravity is on: a few seconds of
+    // simulated frames must fall it past the cull line and settle the shake.
+    for (let i = 0; i < 400; i++) updateWorld(world, W, H, 16);
+    expect(world.debris).toHaveLength(0);
+    expect(worldQuiescent(world)).toBe(true);
   });
 
   it("consecutive perfects accumulate combo and scale pulse intensity", () => {
     const world = newGame();
     world.current!.x = world.blocks[0].x;
-    dropBlock(world, W, H); // combo 1
+    dropBlock(world); // combo 1
     // spawnCurrent reset the current block; realign onto the new top.
     world.current!.x = world.blocks[1].x;
-    dropBlock(world, W, H); // combo 2
+    dropBlock(world); // combo 2
 
     expect(world.combo).toBe(2);
     expect(world.pulses).toHaveLength(2);
@@ -130,12 +164,12 @@ describe("scoring", () => {
   // next drop is also perfect. Returns the world for chaining assertions.
   function perfect(world: World): void {
     world.current!.x = world.blocks[world.blocks.length - 1].x;
-    dropBlock(world, W, H);
+    dropBlock(world);
   }
   // Drop a non-perfect (offset enough to clear PERFECT but keep overlap).
   function placed(world: World): void {
     world.current!.x = world.blocks[world.blocks.length - 1].x + 40;
-    dropBlock(world, W, H);
+    dropBlock(world);
   }
 
   it("a normal drop scores +1", () => {
@@ -211,6 +245,26 @@ describe("updateWorld", () => {
     expect(a.current!.x).toBeCloseTo(b.current!.x);
   });
 
+  it("camera glide is frame-rate independent (exponential smoothing)", () => {
+    // Tower tall enough that the camera target is positive:
+    // target = (blocks + 1) * BLOCK_H - H * 0.68 > 0 needs 20+ blocks at H=800.
+    function tallGame(): World {
+      const world = newGame();
+      for (let i = 0; i < 30; i++) {
+        world.blocks.push({ x: 90, width: 220 });
+      }
+      return world;
+    }
+    const a = tallGame();
+    const b = tallGame();
+
+    updateWorld(a, W, H, 32);
+    for (let i = 0; i < 4; i++) updateWorld(b, W, H, 8);
+
+    expect(a.cameraY).toBeGreaterThan(0);
+    expect(a.cameraY).toBeCloseTo(b.cameraY);
+  });
+
   it("bounces the current block off the right wall", () => {
     const world = newGame();
     const c = world.current!;
@@ -231,6 +285,45 @@ describe("updateWorld", () => {
 
     updateWorld(world, W, H, 175);
     expect(world.blocks[0].squash).toBe(0); // clamped, not negative
+  });
+
+  it("runs decays even without a current block (game-over frames)", () => {
+    const world = freshWorld(W, H);
+    expect(world.current).toBeNull();
+    world.shake = 10;
+    world.blocks[0].squash = 1;
+
+    updateWorld(world, W, H, 16);
+    expect(world.shake).toBeLessThan(10);
+    expect(world.blocks[0].squash).toBeLessThan(1);
+  });
+
+  it("culls debris once it fades out or falls below the visible floor", () => {
+    const world = freshWorld(W, H);
+    // Debris y is world space (height above the floor); culled at y < cameraY - 80.
+    world.debris.push(
+      { x: 100, y: 100, width: 40, index: 1, vx: 0, vy: 0, rot: 0, vr: 0, alpha: 0.01 }, // fades this frame
+      { x: 100, y: -79, width: 40, index: 1, vx: 0, vy: 1, rot: 0, vr: 0, alpha: 1 }, // falls past cameraY - 80
+      { x: 100, y: 100, width: 40, index: 1, vx: 0, vy: 0, rot: 0, vr: 0, alpha: 1 } // survives
+    );
+
+    updateWorld(world, W, H, 16);
+    expect(world.debris).toHaveLength(1);
+    expect(world.debris[0].x).toBe(100);
+    expect(world.debris[0].alpha).toBeCloseTo(1 - 16 * 0.0014);
+  });
+
+  it("prunes pulses when their life runs out", () => {
+    const world = freshWorld(W, H);
+    world.pulses.push(
+      { x: 100, y: 100, w: 40, life: 0.01, intensity: 1 }, // expires this frame
+      { x: 200, y: 100, w: 40, life: 1, intensity: 1 } // survives
+    );
+
+    updateWorld(world, W, H, 16);
+    expect(world.pulses).toHaveLength(1);
+    expect(world.pulses[0].x).toBe(200);
+    expect(world.pulses[0].life).toBeCloseTo(1 - 16 * 0.004);
   });
 
   it("decays screen shake toward 0 and never goes negative", () => {
