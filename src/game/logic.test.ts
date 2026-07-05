@@ -6,7 +6,7 @@ import {
   dropBlock,
   worldQuiescent,
 } from "./logic";
-import { BASE_SPEED, SPEED_STEP, MAX_SPEED } from "./constants";
+import { BASE_SPEED, SPEED_STEP, MAX_SPEED, PERFECT } from "./constants";
 import type { World } from "./types";
 
 // Fixed dimensions for predictable geometry.
@@ -77,6 +77,20 @@ describe("dropBlock", () => {
     expect(world.combo).toBe(1);
     expect(world.maxCombo).toBe(1);
     expect(world.shake).toBe(0); // perfect doesn't shake
+  });
+
+  it("PERFECT tolerance is inclusive on both sides, and one hair past is a slice", () => {
+    const offsets: Array<[number, "perfect" | "placed"]> = [
+      [PERFECT, "perfect"],
+      [-PERFECT, "perfect"],
+      [PERFECT + 0.01, "placed"],
+      [-PERFECT - 0.01, "placed"],
+    ];
+    for (const [offset, expected] of offsets) {
+      const world = newGame();
+      world.current!.x = world.blocks[0].x + offset;
+      expect(dropBlock(world)).toBe(expected);
+    }
   });
 
   it("partial overlap slices the block and spawns overhang debris", () => {
