@@ -1,5 +1,6 @@
 import {
   BLOCK_H,
+  CAMERA_SMOOTHING,
   PERFECT,
   BASE_SPEED,
   MAX_SPEED,
@@ -67,12 +68,14 @@ export function updateWorld(
     c.dir = -1;
   }
 
-  // Camera glides up so the active block stays ~1/3 down the screen
+  // Camera glides up so the active block stays ~1/3 down the screen.
+  // Exponential form so the glide converges identically at any frame rate
+  // (a linear dt factor decays faster at 120 Hz than at 60 Hz).
   const target = Math.max(
     0,
     (world.blocks.length + 1) * BLOCK_H - H * 0.68
   );
-  world.cameraY += (target - world.cameraY) * Math.min(1, dt * 0.008);
+  world.cameraY += (target - world.cameraY) * (1 - Math.exp(-CAMERA_SMOOTHING * dt));
 
   // Squash decay on all blocks
   for (let i = 0; i < world.blocks.length; i++) {

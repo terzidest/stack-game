@@ -211,6 +211,26 @@ describe("updateWorld", () => {
     expect(a.current!.x).toBeCloseTo(b.current!.x);
   });
 
+  it("camera glide is frame-rate independent (exponential smoothing)", () => {
+    // Tower tall enough that the camera target is positive:
+    // target = (blocks + 1) * BLOCK_H - H * 0.68 > 0 needs 20+ blocks at H=800.
+    function tallGame(): World {
+      const world = newGame();
+      for (let i = 0; i < 30; i++) {
+        world.blocks.push({ x: 90, width: 220 });
+      }
+      return world;
+    }
+    const a = tallGame();
+    const b = tallGame();
+
+    updateWorld(a, W, H, 32);
+    for (let i = 0; i < 4; i++) updateWorld(b, W, H, 8);
+
+    expect(a.cameraY).toBeGreaterThan(0);
+    expect(a.cameraY).toBeCloseTo(b.cameraY);
+  });
+
   it("bounces the current block off the right wall", () => {
     const world = newGame();
     const c = world.current!;
