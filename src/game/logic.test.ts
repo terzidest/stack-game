@@ -55,7 +55,7 @@ describe("dropBlock", () => {
   it("returns 'miss' when there is no current block", () => {
     const world = freshWorld(W, H);
     expect(world.current).toBeNull();
-    expect(dropBlock(world, W, H)).toBe("miss");
+    expect(dropBlock(world)).toBe("miss");
   });
 
   it("perfect drop keeps full width, no debris, bumps score + combo", () => {
@@ -64,7 +64,7 @@ describe("dropBlock", () => {
     // Align within PERFECT tolerance (exactly on top).
     world.current!.x = below.x;
 
-    expect(dropBlock(world, W, H)).toBe("perfect");
+    expect(dropBlock(world)).toBe("perfect");
     expect(world.blocks).toHaveLength(2);
     expect(world.blocks[1].width).toBe(below.width); // no shrink
     expect(world.blocks[1].x).toBe(below.x);
@@ -83,7 +83,7 @@ describe("dropBlock", () => {
     const below = world.blocks[0]; // x=90, width=220 -> 90..310
     world.current!.x = below.x + 50; // 140..360, overlap = 140..310 = 170
 
-    expect(dropBlock(world, W, H)).toBe("placed");
+    expect(dropBlock(world)).toBe("placed");
     expect(world.blocks).toHaveLength(2);
     expect(world.blocks[1].x).toBe(140);
     expect(world.blocks[1].width).toBe(170);
@@ -102,7 +102,7 @@ describe("dropBlock", () => {
     world.combo = 3;
     world.current!.x = 320; // 320..540, below is 90..310 -> no overlap
 
-    expect(dropBlock(world, W, H)).toBe("miss");
+    expect(dropBlock(world)).toBe("miss");
     expect(world.blocks).toHaveLength(1); // nothing placed
     expect(world.score).toBe(0);
     expect(world.combo).toBe(0);
@@ -112,10 +112,10 @@ describe("dropBlock", () => {
   it("consecutive perfects accumulate combo and scale pulse intensity", () => {
     const world = newGame();
     world.current!.x = world.blocks[0].x;
-    dropBlock(world, W, H); // combo 1
+    dropBlock(world); // combo 1
     // spawnCurrent reset the current block; realign onto the new top.
     world.current!.x = world.blocks[1].x;
-    dropBlock(world, W, H); // combo 2
+    dropBlock(world); // combo 2
 
     expect(world.combo).toBe(2);
     expect(world.pulses).toHaveLength(2);
@@ -130,12 +130,12 @@ describe("scoring", () => {
   // next drop is also perfect. Returns the world for chaining assertions.
   function perfect(world: World): void {
     world.current!.x = world.blocks[world.blocks.length - 1].x;
-    dropBlock(world, W, H);
+    dropBlock(world);
   }
   // Drop a non-perfect (offset enough to clear PERFECT but keep overlap).
   function placed(world: World): void {
     world.current!.x = world.blocks[world.blocks.length - 1].x + 40;
-    dropBlock(world, W, H);
+    dropBlock(world);
   }
 
   it("a normal drop scores +1", () => {
@@ -264,30 +264,31 @@ describe("updateWorld", () => {
     expect(world.blocks[0].squash).toBeLessThan(1);
   });
 
-  it("culls debris once it fades out or falls off-screen", () => {
+  it("culls debris once it fades out or falls below the visible floor", () => {
     const world = freshWorld(W, H);
+    // Debris y is world space (height above the floor); culled at y < cameraY - 80.
     world.debris.push(
-      { sx: 100, sy: 100, width: 40, hue: 200, vx: 0, vy: 0, rot: 0, vr: 0, alpha: 0.01 }, // fades this frame
-      { sx: 100, sy: H + 79, width: 40, hue: 200, vx: 0, vy: 1, rot: 0, vr: 0, alpha: 1 }, // falls past H + 80
-      { sx: 100, sy: 100, width: 40, hue: 200, vx: 0, vy: 0, rot: 0, vr: 0, alpha: 1 } // survives
+      { x: 100, y: 100, width: 40, index: 1, vx: 0, vy: 0, rot: 0, vr: 0, alpha: 0.01 }, // fades this frame
+      { x: 100, y: -79, width: 40, index: 1, vx: 0, vy: 1, rot: 0, vr: 0, alpha: 1 }, // falls past cameraY - 80
+      { x: 100, y: 100, width: 40, index: 1, vx: 0, vy: 0, rot: 0, vr: 0, alpha: 1 } // survives
     );
 
     updateWorld(world, W, H, 16);
     expect(world.debris).toHaveLength(1);
-    expect(world.debris[0].sx).toBe(100);
+    expect(world.debris[0].x).toBe(100);
     expect(world.debris[0].alpha).toBeCloseTo(1 - 16 * 0.0014);
   });
 
   it("prunes pulses when their life runs out", () => {
     const world = freshWorld(W, H);
     world.pulses.push(
-      { sx: 100, sy: 100, w: 40, life: 0.01, intensity: 1 }, // expires this frame
-      { sx: 200, sy: 100, w: 40, life: 1, intensity: 1 } // survives
+      { x: 100, y: 100, w: 40, life: 0.01, intensity: 1 }, // expires this frame
+      { x: 200, y: 100, w: 40, life: 1, intensity: 1 } // survives
     );
 
     updateWorld(world, W, H, 16);
     expect(world.pulses).toHaveLength(1);
-    expect(world.pulses[0].sx).toBe(200);
+    expect(world.pulses[0].x).toBe(200);
     expect(world.pulses[0].life).toBeCloseTo(1 - 16 * 0.004);
   });
 

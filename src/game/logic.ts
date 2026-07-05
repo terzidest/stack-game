@@ -11,14 +11,16 @@ import type { World } from "./types";
 
 export type DropResult = "perfect" | "placed" | "miss";
 
-export function hue(i: number): number {
+// World-space top edge of block `index` (height above the tower floor).
+export function blockTop(index: number): number {
   "worklet";
-  return (192 + i * 9) % 360;
+  return (index + 1) * BLOCK_H;
 }
 
+// World y → screen y for a block index (H = visible floor height).
 export function screenTop(index: number, world: World, H: number): number {
   "worklet";
-  return H - (index + 1) * BLOCK_H + world.cameraY;
+  return H - blockTop(index) + world.cameraY;
 }
 
 export function freshWorld(W: number, _H: number): World {
@@ -91,17 +93,19 @@ export function updateWorld(
     world.shake = Math.max(0, world.shake - dt * 0.025);
   }
 
-  // Debris physics — integrate, then compact survivors in place (no per-frame
-  // array allocation on the hot path).
+  // Debris physics — integrate in world space (falling = y decreasing), then
+  // compact survivors in place (no per-frame array allocation on the hot
+  // path). A piece is culled once it fades out or drops 80dp below the
+  // visible floor (world y = cameraY at the screen bottom).
   let keep = 0;
   for (let i = 0; i < world.debris.length; i++) {
     const d = world.debris[i];
     d.vy += GRAVITY * dt;
-    d.sy += d.vy * dt;
-    d.sx += d.vx * dt;
+    d.y -= d.vy * dt;
+    d.x += d.vx * dt;
     d.rot += d.vr * dt;
     d.alpha -= dt * 0.0014;
-    if (d.alpha > 0 && d.sy < H + 80) {
+    if (d.alpha > 0 && d.y > world.cameraY - 80) {
       world.debris[keep++] = d;
     }
   }
@@ -119,7 +123,7 @@ export function updateWorld(
   world.pulses.length = keep;
 }
 
-export function dropBlock(world: World, W: number, H: number): DropResult {
+export function dropBlock(world: World): DropResult {
   "worklet";
   const c = world.current;
   if (!c) return "miss";
@@ -130,18 +134,15 @@ export function dropBlock(world: World, W: number, H: number): DropResult {
   if (Math.abs(c.x - below.x) <= PERFECT) {
     world.combo++;
     const intensity = 1 + Math.min(world.combo - 1, 4) * 0.4;
-    const newBlock: import("./types").Block = {
+    world.blocks.push({
       x: below.x,
       width: below.width,
       squash: 1,
       perfect: true,
-    };
-    world.blocks.push(newBlock);
-    const idx = world.blocks.length - 1;
-    const sy = screenTop(idx, world, H);
+    });
     world.pulses.push({
-      sx: below.x + below.width / 2,
-      sy,
+      x: below.x + below.width / 2,
+      y: blockTop(world.blocks.length - 1),
       w: below.width,
       life: 1,
       intensity,
@@ -156,6 +157,7 @@ export function dropBlock(world: World, W: number, H: number): DropResult {
   const left = Math.max(c.x, below.x);
   const right = Math.min(c.x + c.width, below.x + below.width);
   const overlap = right - left;
+  const idx = world.blocks.length;
 
   if (overlap <= 0) {
     world.shake = 10;
@@ -166,17 +168,15 @@ export function dropBlock(world: World, W: number, H: number): DropResult {
   world.combo = 0;
   world.shake = 4;
 
-  const idx = world.blocks.length;
-  const placedTop = screenTop(idx, world, H);
-  const h = hue(idx);
+  const placedTop = blockTop(idx);
 
   // Left overhang -> debris
   if (c.x < left) {
     world.debris.push({
-      sx: c.x,
-      sy: placedTop,
+      x: c.x,
+      y: placedTop,
       width: left - c.x,
-      hue: h,
+      index: idx,
       vx: -0.12,
       vy: 0,
       rot: 0,
@@ -188,10 +188,10 @@ export function dropBlock(world: World, W: number, H: number): DropResult {
   // Right overhang -> debris
   if (c.x + c.width > right) {
     world.debris.push({
-      sx: right,
-      sy: placedTop,
+      x: right,
+      y: placedTop,
       width: c.x + c.width - right,
-      hue: h,
+      index: idx,
       vx: 0.12,
       vy: 0,
       rot: 0,

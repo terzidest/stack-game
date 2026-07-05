@@ -13,8 +13,14 @@ import {
   SKY_DARKEN_PER_PX,
   SKY_DARKEN_MAX,
 } from "./constants";
-import { hue, screenTop } from "./logic";
+import { screenTop } from "./logic";
 import type { World } from "./types";
+
+// Hue ramp by block index — purely visual, so it lives with the renderer.
+export function hue(i: number): number {
+  "worklet";
+  return (192 + i * 9) % 360;
+}
 
 // Module-scope paints — created once, mutated before each draw call.
 const _bodyPaint = Skia.Paint();
@@ -154,16 +160,19 @@ export function drawWorld(
     );
   }
 
-  // Perfect glow blooms — behind the tower so they radiate from around the block.
+  // Perfect glow blooms — behind the tower so they radiate from around the
+  // block. Pulses live in world space; convert to screen space here so they
+  // track the camera as it climbs.
   for (let i = 0; i < world.pulses.length; i++) {
     const p = world.pulses[i];
+    const sy = floorH - p.y + world.cameraY;
     const intensity = p.intensity ?? 1;
     const a = Math.min(1, p.life * GLOW_ALPHA * intensity);
     _glowPaint.setColor(hslColor(180, 70, 70, a));
     const gw = p.w * (0.9 + 0.3 * intensity);
     const gr = Math.min(6, gw / 2);
     canvas.drawRRect(
-      Skia.RRectXY(Skia.XYWHRect(p.sx - gw / 2, p.sy, gw, BLOCK_H), gr, gr),
+      Skia.RRectXY(Skia.XYWHRect(p.x - gw / 2, sy, gw, BLOCK_H), gr, gr),
       _glowPaint
     );
   }
@@ -178,12 +187,14 @@ export function drawWorld(
     drawBlock(canvas, world.current.x, y, world.current.width, hue(world.blocks.length), 1, 0);
   }
 
+  // Debris is world-space too; the color comes from the source block's index.
   for (let i = 0; i < world.debris.length; i++) {
     const d = world.debris[i];
+    const sy = floorH - d.y + world.cameraY;
     canvas.save();
-    canvas.translate(d.sx + d.width / 2, d.sy + BLOCK_H / 2);
+    canvas.translate(d.x + d.width / 2, sy + BLOCK_H / 2);
     canvas.rotate((d.rot * 180) / Math.PI, 0, 0);
-    drawBlock(canvas, -d.width / 2, -BLOCK_H / 2, d.width, d.hue, Math.max(0, d.alpha), 0);
+    drawBlock(canvas, -d.width / 2, -BLOCK_H / 2, d.width, hue(d.index), Math.max(0, d.alpha), 0);
     canvas.restore();
   }
 

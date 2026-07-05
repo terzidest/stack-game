@@ -181,7 +181,7 @@ export default function GameCanvas({
           const prevScore = world.value.score;
           world.modify((w) => {
             "worklet";
-            result = dropBlock(w, W, floorH);
+            result = dropBlock(w);
             return w;
           }, true);
 
