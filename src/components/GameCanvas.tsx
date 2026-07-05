@@ -21,6 +21,7 @@ import {
   updateWorld,
   dropBlock,
   screenTop,
+  worldQuiescent,
 } from "../game/logic";
 import { drawWorld } from "../game/renderer";
 import { useGameSounds } from "../game/sound";
@@ -149,7 +150,11 @@ export default function GameCanvas({
   const frameCallback = useCallback(
     (info: { timeSincePreviousFrame: number | null }) => {
       "worklet";
-      if (phaseRef.value !== "playing") return;
+      const phase = phaseRef.value;
+      if (phase !== "playing" && phase !== "over") return;
+      // Game-over frames only animate the aftermath (the missed block
+      // falling, shake/squash settling); stop ticking once it's all still.
+      if (phase === "over" && worldQuiescent(world.value)) return;
       const dt = Math.min(50, info.timeSincePreviousFrame ?? 16);
       world.modify((w) => {
         "worklet";

@@ -39,6 +39,20 @@ export function freshWorld(W: number, _H: number): World {
   };
 }
 
+// True once nothing is animating anymore — lets the game-over frames stop
+// ticking when the missed block has fallen and every effect has settled.
+export function worldQuiescent(world: World): boolean {
+  "worklet";
+  if (world.debris.length > 0 || world.pulses.length > 0 || world.shake > 0) {
+    return false;
+  }
+  for (let i = 0; i < world.blocks.length; i++) {
+    const s = world.blocks[i].squash;
+    if (s !== undefined && s > 0) return false;
+  }
+  return true;
+}
+
 export function spawnCurrent(world: World): void {
   "worklet";
   const top = world.blocks[world.blocks.length - 1];
@@ -160,6 +174,21 @@ export function dropBlock(world: World): DropResult {
   const idx = world.blocks.length;
 
   if (overlap <= 0) {
+    // The lost block tips off the tower as one debris piece, drifting in the
+    // direction it was travelling. The loop keeps ticking through the "over"
+    // phase (see GameCanvas) so the fall plays out behind the overlay.
+    world.debris.push({
+      x: c.x,
+      y: blockTop(idx),
+      width: c.width,
+      index: idx,
+      vx: c.dir * 0.06,
+      vy: 0,
+      rot: 0,
+      vr: c.dir * 0.0005,
+      alpha: 1,
+    });
+    world.current = null;
     world.shake = 10;
     world.combo = 0;
     return "miss";

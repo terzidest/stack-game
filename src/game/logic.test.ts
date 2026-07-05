@@ -4,6 +4,7 @@ import {
   spawnCurrent,
   updateWorld,
   dropBlock,
+  worldQuiescent,
 } from "./logic";
 import { BASE_SPEED, SPEED_STEP, MAX_SPEED } from "./constants";
 import type { World } from "./types";
@@ -100,6 +101,7 @@ describe("dropBlock", () => {
   it("zero overlap is a miss: no new block, larger shake, combo reset", () => {
     const world = newGame();
     world.combo = 3;
+    const width = world.current!.width;
     world.current!.x = 320; // 320..540, below is 90..310 -> no overlap
 
     expect(dropBlock(world)).toBe("miss");
@@ -107,6 +109,24 @@ describe("dropBlock", () => {
     expect(world.score).toBe(0);
     expect(world.combo).toBe(0);
     expect(world.shake).toBe(10);
+    // The lost block tips off as one full-width debris piece; the run is over.
+    expect(world.current).toBeNull();
+    expect(world.debris).toHaveLength(1);
+    expect(world.debris[0].x).toBe(320);
+    expect(world.debris[0].width).toBe(width);
+  });
+
+  it("a missed block falls and the world eventually goes quiescent", () => {
+    const world = newGame();
+    world.current!.x = 320; // no overlap -> miss
+    dropBlock(world);
+
+    expect(worldQuiescent(world)).toBe(false); // debris in flight + shake
+    // Debris starts above the floor and gravity is on: a few seconds of
+    // simulated frames must fall it past the cull line and settle the shake.
+    for (let i = 0; i < 400; i++) updateWorld(world, W, H, 16);
+    expect(world.debris).toHaveLength(0);
+    expect(worldQuiescent(world)).toBe(true);
   });
 
   it("consecutive perfects accumulate combo and scale pulse intensity", () => {
