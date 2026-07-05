@@ -7,7 +7,7 @@ import {
   SPEED_STEP,
   GRAVITY,
 } from "./constants";
-import type { World, Debris } from "./types";
+import type { World } from "./types";
 
 export type DropResult = "perfect" | "placed" | "miss";
 
@@ -55,17 +55,18 @@ export function updateWorld(
   dt: number
 ): void {
   "worklet";
+  // Move current block + bounce off walls. Decays below still run without a
+  // current block (e.g. the game-over frames, while the missed block falls).
   const c = world.current;
-  if (!c) return;
-
-  // Move current block + bounce off walls
-  c.x += c.dir * c.speed * dt;
-  if (c.x <= 0) {
-    c.x = 0;
-    c.dir = 1;
-  } else if (c.x + c.width >= W) {
-    c.x = W - c.width;
-    c.dir = -1;
+  if (c) {
+    c.x += c.dir * c.speed * dt;
+    if (c.x <= 0) {
+      c.x = 0;
+      c.dir = 1;
+    } else if (c.x + c.width >= W) {
+      c.x = W - c.width;
+      c.dir = -1;
+    }
   }
 
   // Camera glides up so the active block stays ~1/3 down the screen.
@@ -90,8 +91,9 @@ export function updateWorld(
     world.shake = Math.max(0, world.shake - dt * 0.025);
   }
 
-  // Debris physics
-  const keepDebris: Debris[] = [];
+  // Debris physics — integrate, then compact survivors in place (no per-frame
+  // array allocation on the hot path).
+  let keep = 0;
   for (let i = 0; i < world.debris.length; i++) {
     const d = world.debris[i];
     d.vy += GRAVITY * dt;
@@ -100,20 +102,21 @@ export function updateWorld(
     d.rot += d.vr * dt;
     d.alpha -= dt * 0.0014;
     if (d.alpha > 0 && d.sy < H + 80) {
-      keepDebris.push(d);
+      world.debris[keep++] = d;
     }
   }
-  world.debris = keepDebris;
+  world.debris.length = keep;
 
-  // Pulse decay
-  const keepPulses = [];
+  // Pulse decay — same in-place compaction.
+  keep = 0;
   for (let i = 0; i < world.pulses.length; i++) {
-    world.pulses[i].life -= dt * 0.004;
-    if (world.pulses[i].life > 0) {
-      keepPulses.push(world.pulses[i]);
+    const p = world.pulses[i];
+    p.life -= dt * 0.004;
+    if (p.life > 0) {
+      world.pulses[keep++] = p;
     }
   }
-  world.pulses = keepPulses;
+  world.pulses.length = keep;
 }
 
 export function dropBlock(world: World, W: number, H: number): DropResult {

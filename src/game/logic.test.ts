@@ -253,6 +253,44 @@ describe("updateWorld", () => {
     expect(world.blocks[0].squash).toBe(0); // clamped, not negative
   });
 
+  it("runs decays even without a current block (game-over frames)", () => {
+    const world = freshWorld(W, H);
+    expect(world.current).toBeNull();
+    world.shake = 10;
+    world.blocks[0].squash = 1;
+
+    updateWorld(world, W, H, 16);
+    expect(world.shake).toBeLessThan(10);
+    expect(world.blocks[0].squash).toBeLessThan(1);
+  });
+
+  it("culls debris once it fades out or falls off-screen", () => {
+    const world = freshWorld(W, H);
+    world.debris.push(
+      { sx: 100, sy: 100, width: 40, hue: 200, vx: 0, vy: 0, rot: 0, vr: 0, alpha: 0.01 }, // fades this frame
+      { sx: 100, sy: H + 79, width: 40, hue: 200, vx: 0, vy: 1, rot: 0, vr: 0, alpha: 1 }, // falls past H + 80
+      { sx: 100, sy: 100, width: 40, hue: 200, vx: 0, vy: 0, rot: 0, vr: 0, alpha: 1 } // survives
+    );
+
+    updateWorld(world, W, H, 16);
+    expect(world.debris).toHaveLength(1);
+    expect(world.debris[0].sx).toBe(100);
+    expect(world.debris[0].alpha).toBeCloseTo(1 - 16 * 0.0014);
+  });
+
+  it("prunes pulses when their life runs out", () => {
+    const world = freshWorld(W, H);
+    world.pulses.push(
+      { sx: 100, sy: 100, w: 40, life: 0.01, intensity: 1 }, // expires this frame
+      { sx: 200, sy: 100, w: 40, life: 1, intensity: 1 } // survives
+    );
+
+    updateWorld(world, W, H, 16);
+    expect(world.pulses).toHaveLength(1);
+    expect(world.pulses[0].sx).toBe(200);
+    expect(world.pulses[0].life).toBeCloseTo(1 - 16 * 0.004);
+  });
+
   it("decays screen shake toward 0 and never goes negative", () => {
     const world = newGame();
     world.shake = 10;
