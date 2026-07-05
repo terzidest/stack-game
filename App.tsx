@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -26,8 +26,11 @@ import {
 export default function App() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [score, setScore] = useState(0);
-  const [combo, setCombo] = useState(0);
-  const [best, setBest] = useState(0);
+  // Combo is pushed from the canvas but not displayed yet (HUD badge planned).
+  const [, setCombo] = useState(0);
+  // Lazy init: MMKV reads synchronously, so the persisted best is available
+  // on the very first render — no effect, no flicker.
+  const [best, setBest] = useState(loadHighScore);
   const [newRecord, setNewRecord] = useState(false);
   const [lastBlocks, setLastBlocks] = useState(0);
   const [lastStreak, setLastStreak] = useState(0);
@@ -39,9 +42,6 @@ export default function App() {
 
   const { width: W } = useWindowDimensions();
   const sunCenter = { x: W / 2, y: SUN_TOP_PAD + SUN_SIZE / 2 };
-
-  // Read the persisted best once at startup.
-  useEffect(() => setBest(loadHighScore()), []);
 
   const handleToggleSound = useCallback((value: boolean) => {
     setSound(value);

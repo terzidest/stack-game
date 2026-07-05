@@ -89,6 +89,8 @@ export default function GameCanvas({
   // Sync React phase → worklet-readable shared value
   useEffect(() => {
     phaseRef.value = phase;
+    // Shared values from useSharedValue are stable refs; not real deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
   // Re-init world on dimension change
@@ -96,6 +98,8 @@ export default function GameCanvas({
     if (phaseRef.value !== "playing") {
       world.value = freshWorld(W, floorH);
     }
+    // Shared values from useSharedValue are stable refs; not real deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [W, floorH]);
 
   // Restart from a React button (pause overlay): reset the world to a fresh game
@@ -108,6 +112,9 @@ export default function GameCanvas({
       world.value = w;
       phaseRef.value = "playing";
     }
+    // W/floorH deliberately omitted (a resize must not restart); shared
+    // values are stable refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restartNonce]);
 
   // Callbacks bridged to JS thread (only on tap, never per-frame)
@@ -150,6 +157,8 @@ export default function GameCanvas({
         return w;
       });
     },
+    // Shared values from useSharedValue are stable refs; not real deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [W, floorH]
   );
   useFrameCallback(frameCallback);
@@ -222,6 +231,8 @@ export default function GameCanvas({
           runOnJS(setCombo)(0);
         }
       }),
+    // Shared values from useSharedValue are stable refs; not real deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [W, floorH, setPhase, setScore, setCombo, spawnPop, playSoundJS, onGameOver]
   );
 

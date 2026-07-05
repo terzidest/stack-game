@@ -6,7 +6,7 @@ import {
   SPEED_STEP,
   GRAVITY,
 } from "./constants";
-import type { World, Block, Current, Debris } from "./types";
+import type { World, Debris } from "./types";
 
 export type DropResult = "perfect" | "placed" | "miss";
 
@@ -20,7 +20,7 @@ export function screenTop(index: number, world: World, H: number): number {
   return H - (index + 1) * BLOCK_H + world.cameraY;
 }
 
-export function freshWorld(W: number, H: number): World {
+export function freshWorld(W: number, _H: number): World {
   "worklet";
   const baseW = W * 0.55;
   return {
