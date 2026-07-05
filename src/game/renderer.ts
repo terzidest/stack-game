@@ -69,6 +69,18 @@ _glowPaint.setMaskFilter(
   Skia.MaskFilter.MakeBlur(BlurStyle.Normal, GLOW_SIGMA, true)
 );
 
+// One reusable color scratch. Safe to share across every setColor call:
+// Paint.setColor converts the array to an SkColor by value on the spot
+// (JsiSkPaint), so nothing retains a reference. This keeps the per-block,
+// per-frame color math allocation-free.
+const _color = new Float32Array(4);
+
+function hslChannel(n: number, h: number, ap: number, lp: number): number {
+  "worklet";
+  const k = (n + h / 30) % 12;
+  return lp - ap * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
+}
+
 function hslColor(
   h: number,
   s: number,
@@ -78,11 +90,12 @@ function hslColor(
   "worklet";
   const sp = s / 100;
   const lp = l / 100;
-  const k = (n: number) => (n + h / 30) % 12;
   const ap = sp * Math.min(lp, 1 - lp);
-  const f = (n: number) =>
-    lp - ap * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  return new Float32Array([f(0), f(8), f(4), a]);
+  _color[0] = hslChannel(0, h, ap, lp);
+  _color[1] = hslChannel(8, h, ap, lp);
+  _color[2] = hslChannel(4, h, ap, lp);
+  _color[3] = a;
+  return _color;
 }
 
 function drawBlock(
