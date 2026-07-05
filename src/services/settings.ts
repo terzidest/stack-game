@@ -14,7 +14,7 @@ const SOUND_KEY = "soundEnabled";
 const HAPTICS_KEY = "hapticsEnabled";
 
 // Both default ON (undefined when unset).
-let cache: Settings = {
+const cache: Settings = {
   sound: store.getBoolean(SOUND_KEY) ?? true,
   haptics: store.getBoolean(HAPTICS_KEY) ?? true,
 };

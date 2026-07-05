@@ -30,6 +30,8 @@ ours to control. Do not introduce a game-engine dependency.
 | react-native-reanimated | 4.3.1 | UI-thread game loop, shared values |
 | react-native-worklets | 0.8.3 | Worklet runtime (Reanimated dep) |
 | react-native-gesture-handler | ~2.31.1 | Tap input |
+| react-native-mmkv | 4.3.1 | Synchronous persistence (high score, settings) |
+| react-native-nitro-modules | 0.35.9 | Nitro runtime (MMKV dep — coupled, bump together) |
 | typescript | ~6.0.3 | — |
 
 Rules:
@@ -77,7 +79,7 @@ The contract:
    score/combo to the HUD, haptics, and sound run a handful of times per game,
    not per frame — those go through `runOnJS`.
 
-5. **React state holds only the shell.** The phase (`idle | playing | over`)
+5. **React state holds only the shell.** The phase (`idle | playing | paused | over`)
    and display values (score, combo) live in React state and drive the
    overlays/HUD. Nothing that changes per frame belongs in React state.
 
@@ -96,19 +98,32 @@ The contract:
 ### Current state (what actually exists)
 
 ```
-App.tsx                  # root component: phase/score/combo React state + wiring
-assets/sfx/              # drop.mp3, perfect.mp3 (placeholders)
+App.tsx                  # root component: phase/score React state + wiring
+assets/sfx/              # drop.mp3, perfect.mp3
+scripts/gen-assets.mjs   # regenerates icons/splash from the branding SVGs
 src/
   game/                  # simulation + rendering, all "worklet"
-    types.ts               # World, Block, Current, Debris, Pulse, Phase, DropResult
+    types.ts               # World, Block, Current, Debris, Pulse, Phase
     constants.ts           # tunable base values
     logic.ts               # freshWorld(), spawnCurrent(), updateWorld(), dropBlock()
     renderer.ts            # drawWorld() + drawBlock() + color helpers
     sound.ts               # useGameSounds() — expo-audio wrapper
   components/            # presentational React (no game logic)
     GameCanvas.tsx         # Canvas + useFrameCallback loop + gesture + Picture
-    HUD.tsx                # score + combo badge
+    HUD.tsx                # score inside the sun
+    Sun.tsx                # sun visual, brightens/swells with score
+    ScorePops.tsx          # "+N" fly-to-the-sun popups
     Overlay.tsx            # idle / game-over screens
+    PauseOverlay.tsx       # pause screen (resume / restart)
+    Settings.tsx           # sound + haptics toggles
+    ModalCard.tsx          # shared modal chrome
+    PillButton.tsx         # shared button
+    theme.ts               # UI palette
+  services/              # JS-thread side effects (never in the per-frame path)
+    mmkv.ts                # single shared MMKV instance
+    storage.ts             # high-score persistence (loadHighScore/commitScore)
+    highScore.ts           # pure record/best decision logic (unit-tested)
+    settings.ts            # sound/haptics prefs, MMKV-backed with sync cache
 ```
 
 `App.tsx` and `assets/` are at the **repo root**, not under `src/`.
@@ -248,7 +263,8 @@ A change is done when:
       `"worklet"`.
 - [ ] **Domain stays pure** — no React, Skia, or Expo imports in the
       simulation (`logic.ts` today; `domain/` once split). Layer dependency
-      direction respected: the simulation depends on nothing.
+      direction respected: the simulation depends on nothing. ESLint enforces
+      this mechanically (`no-restricted-imports` in `eslint.config.mjs`).
 - [ ] **Motion uses delta time** — all movement/decay/physics scaled by `dt`.
 - [ ] **No per-frame allocation on the hot path** — Skia `Paint` /
       `PictureRecorder` / `Color` reused from module scope, not allocated per
@@ -257,7 +273,8 @@ A change is done when:
       `levels.ts` once it exists), not inline magic numbers.
 - [ ] **Types updated** — `types.ts` reflects any new `World`/entity fields;
       no `any`.
-- [ ] **Typecheck clean** — `npx tsc --noEmit` passes with no new errors.
+- [ ] **Typecheck + lint clean** — `npx tsc --noEmit` and `npm run lint` pass
+      with no new errors (CI runs both, plus the tests, on every PR).
 - [ ] **APIs verified, not guessed** — any new Skia/Reanimated/Expo API checked
       against the installed version; native deps added via `npx expo install`,
       never raw `npm install`.
@@ -300,6 +317,7 @@ the same state.
 npx expo start            # dev server (use a development build; Skia needs native code)
 npx tsc --noEmit          # typecheck
 npm test                  # run the domain unit tests (Jest, no RN)
+npm run lint              # ESLint (incl. the domain-purity boundary rule)
 npx expo install <pkg>    # add a dependency (keeps SDK alignment)
 eas build / eas submit    # cloud build + store submission
 ```
