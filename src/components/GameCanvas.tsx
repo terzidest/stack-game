@@ -81,7 +81,7 @@ export default function GameCanvas({
         : { width, height }
     );
   }, []);
-  const { playDrop, playPerfect } = useGameSounds();
+  const { playDrop, playPerfect, playMiss } = useGameSounds();
 
   // All per-frame game state lives in a single shared value.
   const world = useSharedValue(freshWorld(W, floorH));
@@ -142,8 +142,9 @@ export default function GameCanvas({
       if (!isSoundEnabled()) return;
       if (result === "perfect") playPerfect();
       else if (result === "placed") playDrop();
+      else playMiss(); // the game-over womp
     },
-    [playDrop, playPerfect]
+    [playDrop, playPerfect, playMiss]
   );
 
   // ---- GAME LOOP (UI thread, every frame) ----

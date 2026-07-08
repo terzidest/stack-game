@@ -9,7 +9,8 @@
     "web": "expo start --web",
     "test": "jest",
     "lint": "eslint .",
-    "gen:assets": "node scripts/gen-assets.mjs"
+    "gen:assets": "node scripts/gen-assets.mjs",
+    "gen:sfx": "node scripts/gen-sfx.mjs"
   },
   "dependencies": {
     "@shopify/react-native-skia": "2.6.2",
