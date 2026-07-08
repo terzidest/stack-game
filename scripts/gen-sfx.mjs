@@ -22,8 +22,8 @@ for (let i = 0; i < N; i++) {
   const t = i / SR;
   const p = t / DUR; // 0..1 progress
 
-  // Pitch glide 220 Hz -> 70 Hz (exponential feels more "falling" than linear).
-  const f = 220 * Math.pow(70 / 220, p);
+  // Pitch glide 320 Hz -> 110 Hz (exponential feels more "falling" than linear).
+  const f = 320 * Math.pow(110 / 320, p);
   phase += (2 * Math.PI * f) / SR;
   phase2 += (2 * Math.PI * f * 1.01) / SR; // slight detune for body
 
